@@ -1,0 +1,170 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MyTurn - Spin & Win</title>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Poppins',sans-serif}
+body{background:linear-gradient(135deg,#020617,#0f172a);color:#fff;min-height:100vh;display:flex;flex-direction:column}
+header{text-align:center;padding:20px;background:rgba(255,255,255,0.05)}
+.container{flex:1;display:flex;flex-direction:column;align-items:center;padding:20px}
+.card{width:100%;max-width:480px;background:rgba(255,255,255,0.05);border-radius:20px;padding:20px}
+.input-group{display:flex;gap:8px;margin-bottom:10px}
+.input-group input{flex:1;padding:12px;border-radius:10px;border:none}
+button{padding:12px;border:none;border-radius:10px;background:#22c55e;color:white;font-weight:600;cursor:pointer}
+.players{margin-top:10px;max-height:150px;overflow-y:auto}
+.player{padding:8px;background:#1e293b;border-radius:8px;margin-bottom:6px;display:flex;justify-content:space-between}
+.pool{text-align:center;margin-top:10px}
+.wheel-wrapper{margin-top:20px;position:relative}
+canvas{width:100%;max-width:320px}
+.pointer{position:absolute;top:-10px;left:50%;transform:translateX(-50%);border-left:10px solid transparent;border-right:10px solid transparent;border-bottom:20px solid #fff}
+.spin-btn{width:100%;margin-top:15px;background:#f59e0b}
+.result{text-align:center;margin-top:15px;font-size:18px;font-weight:bold}
+.countdown{text-align:center;font-size:24px;margin-top:10px}
+</style>
+</head>
+<body>
+<header>
+<h1>🎯 MyTurn</h1>
+<p>Bet • Spin • Win</p>
+</header>
+
+<div class="container">
+<div class="card">
+<div class="input-group">
+<input type="text" id="playerName" placeholder="Player name">
+<input type="number" id="betAmount" placeholder="Bet (ZMW)">
+<button onclick="addPlayer()">Add</button>
+</div>
+
+<div class="players" id="playersList"></div>
+<div class="pool" id="pool">Total Pool: ZMW 0</div>
+
+<div class="wheel-wrapper">
+<div class="pointer"></div>
+<canvas id="wheel" width="320" height="320"></canvas>
+</div>
+
+<div class="countdown" id="countdown"></div>
+
+<button class="spin-btn" onclick="startCountdown()">Spin Wheel</button>
+<div class="result" id="result"></div>
+</div>
+</div>
+
+<audio id="spinSound" src="sounds/rotate.mp3"></audio>
+<audio id="winSound" src="sounds/pilu.mp3"></audio>
+
+<script>
+let players=JSON.parse(localStorage.getItem('players')||'[]');
+let angle=0;
+const canvas=document.getElementById('wheel');
+const ctx=canvas.getContext('2d');
+
+function save(){localStorage.setItem('players',JSON.stringify(players));}
+
+function addPlayer(){
+const name=document.getElementById('playerName').value.trim();
+const bet=parseFloat(document.getElementById('betAmount').value);
+if(!name||!bet)return alert('Enter name and bet');
+players.push({name,bet});
+save();
+renderPlayers();drawWheel();updatePool();
+}
+
+function removePlayer(i){players.splice(i,1);save();renderPlayers();drawWheel();updatePool();}
+
+function renderPlayers(){
+const list=document.getElementById('playersList');
+list.innerHTML='';
+players.forEach((p,i)=>{
+list.innerHTML+=`<div class='player'>${p.name} - ZMW ${p.bet} <span onclick='removePlayer(${i})'>✖</span></div>`;
+});
+}
+
+function updatePool(){
+const total=players.reduce((s,p)=>s+p.bet,0);
+document.getElementById('pool').textContent=`Total Pool: ZMW ${total}`;
+}
+
+function drawWheel(){
+ctx.clearRect(0,0,320,320);
+if(players.length===0)return;
+const arc=(2*Math.PI)/players.length;
+players.forEach((p,i)=>{
+ctx.beginPath();
+ctx.fillStyle=`hsl(${i*360/players.length},70%,50%)`;
+ctx.moveTo(160,160);
+ctx.arc(160,160,160,i*arc,(i+1)*arc);
+ctx.fill();
+ctx.save();
+ctx.translate(160,160);
+ctx.rotate(i*arc+arc/2);
+ctx.fillStyle="#fff";
+ctx.fillText(p.name,70,0);
+ctx.restore();
+});
+}
+
+function startCountdown(){
+if(players.length<5)return alert('Need at least 5 players');
+let count=3;
+const el=document.getElementById('countdown');
+el.textContent=count;
+const timer=setInterval(()=>{
+count--;
+el.textContent=count>0?count:'GO!';
+if(count<0){clearInterval(timer);el.textContent='';spinWheel();}
+},1000);
+}
+
+function spinWheel(){
+document.getElementById('spinSound').play();
+let spinTime=0,duration=4000,speed=Math.random()*15+10;
+function animate(){
+spinTime+=30;
+if(spinTime>=duration){finish();return;}
+angle+=speed*Math.PI/180;
+speed*=0.98;
+drawRotated();
+requestAnimationFrame(animate);
+}
+function drawRotated(){
+ctx.clearRect(0,0,320,320);
+ctx.save();ctx.translate(160,160);ctx.rotate(angle);ctx.translate(-160,-160);drawWheel();ctx.restore();
+}
+function finish(){
+const deg=angle*180/Math.PI;
+const index=Math.floor((360-(deg%360))/(360/players.length));
+const winner=players[index];
+const total=players.reduce((s,p)=>s+p.bet,0);
+document.getElementById('result').textContent=`🏆 ${winner.name} wins ZMW ${total}`;
+document.getElementById('winSound').play();
+confetti();
+}
+animate();
+}
+
+function confetti(){
+for(let i=0;i<100;i++){
+const div=document.createElement('div');
+div.style.position='fixed';
+div.style.width='5px';
+div.style.height='5px';
+div.style.background='hsl('+Math.random()*360+',100%,50%)';
+div.style.top='0';
+div.style.left=Math.random()*100+'%';
+div.style.opacity=0.7;
+div.style.transition='top 2s linear';
+document.body.appendChild(div);
+setTimeout(()=>div.style.top='100%',10);
+setTimeout(()=>div.remove(),2000);
+}
+}
+
+renderPlayers();drawWheel();updatePool();
+</script>
+</body>
+</html>
